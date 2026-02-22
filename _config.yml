@@ -1,0 +1,36 @@
+# Jekyll 配置（用于 GitHub Pages）
+title: OAG-AGI2B
+description: 基于本体的企业智能决策系统
+baseurl: "/OAG_AGI2B"
+url: "https://yourusername.github.io"
+
+# 主题设置
+theme: minima
+
+# 插件
+plugins:
+  - jekyll-feed
+  - jekyll-sitemap
+
+# 排除文件
+exclude:
+  - deploy.sh
+  - deploy-to-github.sh
+  - Dockerfile
+  - docker-compose.yml
+  - README.md
+  - LICENSE
+  - ".gitignore"
+
+# 作者信息
+author:
+  name: OAG-AGI2B Team
+  email: contact@oag-agi2b.com
+
+# 社交链接
+social:
+  github: yourusername
+  twitter: OAG_AGI2B
+
+# 语言设置
+lang: zh-CN

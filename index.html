@@ -1,0 +1,1441 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OAG-Graphiti: 本体驱动的智能体群决策系统</title>
+
+    <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --bg-primary: #0a0a0f;
+            --bg-secondary: #12121a;
+            --bg-tertiary: #1a1a25;
+            --bg-quaternary: #252535;
+            --accent-cyan: #00f5d4;
+            --accent-purple: #9b5de5;
+            --accent-pink: #f15bb5;
+            --accent-orange: #fee440;
+            --accent-red: #ff6b6b;
+            --accent-green: #51cf66;
+            --accent-blue: #339af0;
+            --accent-yellow: #ffd93d;
+            --accent-indigo: #6366f1;
+            --text-primary: #ffffff;
+            --text-secondary: #a0a0b0;
+            --text-muted: #606070;
+            --border-color: rgba(0, 245, 212, 0.2);
+            --glass-bg: rgba(18, 18, 26, 0.95);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        .bg-grid {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background-image:
+                linear-gradient(rgba(0, 245, 212, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 245, 212, 0.03) 1px, transparent 1px);
+            background-size: 50px 50px;
+            pointer-events: none; z-index: 0;
+        }
+
+        /* Header */
+        header {
+            position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
+            padding: 12px 24px;
+            border-bottom: 1px solid var(--border-color);
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            display: flex; justify-content: space-between; align-items: center;
+        }
+
+        .logo { display: flex; align-items: center; gap: 12px; }
+        .logo-icon {
+            width: 44px; height: 44px;
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+            border-radius: 12px; display: flex; align-items: center; justify-content: center;
+            font-size: 22px; font-weight: bold;
+        }
+        .logo-text h1 { font-size: 18px; color: var(--accent-cyan); }
+        .logo-text p { font-size: 11px; color: var(--text-muted); }
+
+        .header-controls { display: flex; gap: 10px; }
+        .header-btn {
+            padding: 8px 16px; background: var(--bg-tertiary);
+            border: 1px solid var(--border-color); border-radius: 8px;
+            color: var(--text-primary); font-family: inherit; font-size: 12px;
+            cursor: pointer; transition: all 0.3s;
+        }
+        .header-btn:hover { border-color: var(--accent-cyan); }
+        .header-btn.primary {
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+            border: none; color: var(--bg-primary); font-weight: bold;
+        }
+
+        /* Main Layout */
+        .main-container {
+            position: fixed; top: 70px; left: 0; right: 0; bottom: 0;
+            display: grid;
+            grid-template-columns: 380px 1fr 420px;
+            gap: 0;
+        }
+
+        /* Left Panel - Data Upload & Analysis */
+        .left-panel {
+            background: var(--glass-bg);
+            border-right: 1px solid var(--border-color);
+            padding: 16px;
+            overflow-y: auto;
+        }
+
+        .panel-title {
+            font-size: 13px; color: var(--accent-cyan); margin-bottom: 12px;
+            display: flex; align-items: center; gap: 6px; font-weight: 500;
+        }
+
+        /* Upload Area */
+        .upload-area {
+            border: 2px dashed var(--border-color); border-radius: 12px;
+            padding: 28px 20px; text-align: center; cursor: pointer;
+            transition: all 0.3s; margin-bottom: 16px;
+        }
+        .upload-area:hover { border-color: var(--accent-cyan); background: rgba(0,245,212,0.02); }
+        .upload-area.dragover { border-color: var(--accent-cyan); background: rgba(0,245,212,0.05); }
+        .upload-icon { font-size: 36px; margin-bottom: 10px; }
+        .upload-text { font-size: 13px; color: var(--text-primary); margin-bottom: 6px; }
+        .upload-hint { font-size: 10px; color: var(--text-muted); }
+
+        /* File Info */
+        .file-info {
+            background: var(--bg-tertiary); border-radius: 8px;
+            padding: 12px; margin-bottom: 16px; display: none;
+        }
+        .file-info.active { display: block; animation: fadeIn 0.3s; }
+        .file-name { font-size: 12px; color: var(--accent-cyan); margin-bottom: 4px; }
+        .file-meta { font-size: 10px; color: var(--text-muted); }
+
+        /* Analysis Results */
+        .analysis-panel {
+            background: var(--bg-tertiary); border-radius: 10px;
+            padding: 14px; margin-bottom: 16px; display: none;
+        }
+        .analysis-panel.active { display: block; animation: fadeIn 0.5s; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .analysis-section { margin-bottom: 14px; }
+        .analysis-section:last-child { margin-bottom: 0; }
+        .analysis-label {
+            font-size: 10px; color: var(--text-muted); text-transform: uppercase;
+            margin-bottom: 8px; display: flex; align-items: center; gap: 6px;
+        }
+
+        .entity-list { display: flex; flex-wrap: wrap; gap: 6px; }
+        .entity-tag {
+            padding: 5px 12px; border-radius: 12px; font-size: 11px;
+            background: rgba(0,245,212,0.1); border: 1px solid var(--accent-cyan);
+            color: var(--accent-cyan);
+        }
+        .entity-tag.class { background: rgba(0,245,212,0.1); border-color: var(--accent-cyan); color: var(--accent-cyan); }
+        .entity-tag.attribute { background: rgba(155,93,229,0.1); border-color: var(--accent-purple); color: var(--accent-purple); }
+        .entity-tag.relation { background: rgba(241,91,181,0.1); border-color: var(--accent-pink); color: var(--accent-pink); }
+        .entity-tag.rule { background: rgba(254,228,64,0.1); border-color: var(--accent-yellow); color: var(--accent-yellow); }
+
+        /* Generate Button */
+        .generate-btn {
+            width: 100%; padding: 14px;
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-purple));
+            border: none; border-radius: 10px; color: var(--bg-primary);
+            font-family: inherit; font-size: 14px; font-weight: bold;
+            cursor: pointer; transition: all 0.3s; display: none;
+        }
+        .generate-btn.active { display: block; }
+        .generate-btn:hover { transform: translateY(-2px); box-shadow: 0 0 20px rgba(0,245,212,0.3); }
+
+        /* Auto Generated Agents */
+        .agents-panel {
+            background: var(--bg-tertiary); border-radius: 10px;
+            padding: 14px; margin-top: 16px; display: none;
+        }
+        .agents-panel.active { display: block; animation: fadeIn 0.5s; }
+        .agents-panel h4 { font-size: 12px; color: var(--accent-green); margin-bottom: 12px; }
+
+        .agent-card {
+            background: var(--bg-secondary); border-radius: 8px;
+            padding: 12px; margin-bottom: 10px;
+            border-left: 3px solid var(--accent-cyan);
+        }
+        .agent-header { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+        .agent-icon { font-size: 22px; }
+        .agent-name { font-size: 13px; font-weight: 500; }
+        .agent-desc { font-size: 10px; color: var(--text-muted); line-height: 1.4; margin-bottom: 8px; }
+        .agent-rules { display: flex; flex-wrap: wrap; gap: 4px; }
+        .agent-rule { padding: 2px 8px; background: rgba(254,228,64,0.1); border-radius: 10px; font-size: 9px; color: var(--accent-yellow); }
+
+        /* Center Panel - Graph */
+        .center-panel { position: relative; background: var(--bg-primary); }
+        #ontologyGraph { position: absolute; inset: 0; }
+
+        .graph-overlay {
+            position: absolute; top: 16px; left: 16px;
+            background: var(--glass-bg); border: 1px solid var(--border-color);
+            border-radius: 10px; padding: 14px; z-index: 100;
+            max-width: 280px;
+        }
+        .graph-overlay h4 { font-size: 11px; color: var(--accent-cyan); margin-bottom: 10px; }
+        .stat-row { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 11px; }
+        .stat-value { color: var(--accent-cyan); font-weight: bold; }
+
+        /* Rules Panel */
+        .rules-panel {
+            position: absolute; top: 16px; right: 16px;
+            background: var(--glass-bg); border: 1px solid var(--border-color);
+            border-radius: 10px; padding: 14px; z-index: 100;
+            max-width: 240px; display: none;
+        }
+        .rules-panel.active { display: block; }
+        .rules-panel h4 { font-size: 11px; color: var(--accent-orange); margin-bottom: 10px; }
+        .rule-item {
+            background: rgba(254,228,64,0.05); border-left: 2px solid var(--accent-orange);
+            padding: 8px; margin-bottom: 8px; border-radius: 0 6px 6px 0;
+        }
+        .rule-name { font-size: 10px; font-weight: 500; margin-bottom: 3px; }
+        .rule-logic { font-size: 9px; color: var(--text-muted); font-family: monospace; }
+
+        /* Legend */
+        .legend-panel {
+            position: absolute; bottom: 16px; left: 16px;
+            background: var(--glass-bg); border: 1px solid var(--border-color);
+            border-radius: 10px; padding: 12px; z-index: 100;
+        }
+        .legend-title { font-size: 10px; color: var(--text-muted); margin-bottom: 8px; }
+        .legend-item { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; font-size: 10px; }
+        .legend-dot { width: 12px; height: 12px; border-radius: 3px; }
+
+        /* Right Panel - Scenarios */
+        .right-panel {
+            background: var(--glass-bg);
+            border-left: 1px solid var(--border-color);
+            padding: 16px; overflow-y: auto;
+        }
+
+        .scenario-card {
+            background: var(--bg-tertiary); border: 2px solid transparent;
+            border-radius: 10px; padding: 14px; margin-bottom: 10px;
+            cursor: pointer; transition: all 0.3s;
+        }
+        .scenario-card:hover { transform: translateX(-4px); border-color: var(--accent-cyan); }
+        .scenario-card.active { border-color: var(--accent-cyan); background: rgba(0,245,212,0.05); }
+        .scenario-card.disabled { opacity: 0.4; cursor: not-allowed; }
+
+        .scenario-header { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+        .scenario-icon { font-size: 22px; }
+        .scenario-title { font-size: 13px; font-weight: 500; }
+        .scenario-desc { font-size: 10px; color: var(--text-muted); line-height: 1.4; }
+        .scenario-agents { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px; }
+        .scenario-agent-tag { padding: 2px 8px; background: rgba(0,245,212,0.1); border-radius: 10px; font-size: 9px; color: var(--accent-cyan); }
+
+        /* Execution Container */
+        .execution-container {
+            background: var(--bg-tertiary); border-radius: 10px;
+            padding: 14px; margin-top: 16px; display: none;
+        }
+        .execution-container.active { display: block; animation: fadeIn 0.5s; }
+
+        .execution-title {
+            font-size: 12px; color: var(--accent-cyan); margin-bottom: 12px;
+            padding-bottom: 8px; border-bottom: 1px solid var(--border-color);
+            display: flex; align-items: center; gap: 8px;
+        }
+
+        .exec-agent-info {
+            display: flex; align-items: center; gap: 10px; margin-bottom: 14px;
+            padding: 10px; background: var(--bg-secondary); border-radius: 8px;
+        }
+        .exec-agent-avatar { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+        .exec-agent-details h4 { font-size: 13px; margin-bottom: 2px; }
+        .exec-agent-details span { font-size: 10px; color: var(--text-muted); }
+
+        /* Process Steps */
+        .process-step {
+            background: var(--bg-secondary); border-radius: 8px;
+            padding: 12px; margin-bottom: 10px;
+            border-left: 3px solid transparent;
+            transition: all 0.5s ease; opacity: 0.5;
+        }
+        .process-step.discover { border-left-color: var(--accent-red); }
+        .process-step.analyze { border-left-color: var(--accent-yellow); }
+        .process-step.solve { border-left-color: var(--accent-cyan); }
+        .process-step.verify { border-left-color: var(--accent-green); }
+
+        .process-step.active { opacity: 1; transform: scale(1.02); }
+        .process-step.discover.active { box-shadow: 0 0 20px rgba(255,107,107,0.3); }
+        .process-step.analyze.active { box-shadow: 0 0 20px rgba(255,217,61,0.3); }
+        .process-step.solve.active { box-shadow: 0 0 20px rgba(0,245,212,0.3); }
+        .process-step.verify.active { box-shadow: 0 0 20px rgba(81,207,102,0.3); }
+
+        .step-header { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+        .step-badge { width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: bold; }
+        .discover .step-badge { background: var(--accent-red); }
+        .analyze .step-badge { background: var(--accent-yellow); color: #000; }
+        .solve .step-badge { background: var(--accent-cyan); color: #000; }
+        .verify .step-badge { background: var(--accent-green); }
+
+        .step-title { font-size: 13px; font-weight: 500; }
+        .step-status { margin-left: auto; padding: 3px 10px; border-radius: 12px; font-size: 9px; text-transform: uppercase; }
+        .step-status.pending { background: var(--bg-quaternary); color: var(--text-muted); }
+        .step-status.running { background: var(--accent-cyan); color: #000; }
+        .step-status.completed { background: var(--accent-green); color: #000; }
+
+        .step-content { font-size: 11px; color: var(--text-secondary); line-height: 1.5; margin-bottom: 8px; }
+        .step-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+        .step-action { padding: 3px 10px; background: var(--bg-quaternary); border-radius: 10px; font-size: 9px; }
+
+        .oag-reasoning {
+            background: rgba(155,93,229,0.1); border: 1px solid rgba(155,93,229,0.3);
+            border-radius: 6px; padding: 10px; margin-top: 10px;
+        }
+        .oag-reasoning label { font-size: 9px; color: var(--accent-purple); display: block; margin-bottom: 5px; }
+        .oag-reasoning code { font-size: 10px; color: var(--text-secondary); display: block; line-height: 1.4; }
+
+        .affected-entities {
+            display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; align-items: center;
+        }
+        .affected-label { font-size: 9px; color: var(--text-muted); }
+        .affected-tag { padding: 2px 8px; background: var(--bg-quaternary); border-radius: 10px; font-size: 9px; }
+
+        /* Graph Controls */
+        .graph-controls { position: absolute; bottom: 16px; right: 16px; display: flex; gap: 8px; z-index: 100; }
+        .graph-btn { padding: 8px 14px; background: var(--glass-bg); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 11px; cursor: pointer; }
+        .graph-btn:hover { border-color: var(--accent-cyan); }
+
+        /* Loading & Toast */
+        #loadingOverlay { position: fixed; inset: 0; background: rgba(10,10,15,0.95); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 2000; }
+        .loading-spinner { width: 50px; height: 50px; border: 3px solid rgba(0,245,212,0.1); border-top-color: var(--accent-cyan); border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        #toast { position: fixed; bottom: 30px; right: 30px; padding: 14px 20px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 10px; color: var(--text-primary); font-size: 12px; z-index: 2001; display: none; }
+    </style>
+</head>
+<body>
+    <div class="bg-grid"></div>
+
+    <header>
+        <div class="logo">
+            <div class="logo-icon">O</div>
+            <div class="logo-text">
+                <h1>企业本体智能决策系统</h1>
+                <p>基于本体的智能体群协同决策平台</p>
+            </div>
+        </div>
+        <div class="header-controls">
+            <button class="header-btn" onclick="toggleRules()">📋 业务规则</button>
+            <button class="header-btn" onclick="fitGraph()">🔍 适应屏幕</button>
+            <button class="header-btn primary" onclick="exportOntology()">💾 导出本体</button>
+        </div>
+    </header>
+
+    <div class="main-container">
+        <!-- Left Panel: Data Upload -->
+        <div class="left-panel">
+            <!-- Industry Selector -->
+            <div class="panel-title">🏭 选择行业领域</div>
+            <div class="industry-selector" style="margin-bottom: 16px;">
+                <select id="industrySelect" onchange="switchIndustry(this.value)">
+                    <option value="retail">🏪 零售行业</option>
+                    <option value="pharma">💊 医药行业</option>
+                    <option value="manufacturing">🏭 制造行业</option>
+                    <option value="electronics">📱 电子行业</option>
+                    <option value="automotive">🚗 汽车行业</option>
+                    <option value="finance">🏦 金融行业</option>
+                </select>
+            </div>
+
+            <div class="panel-title">📤 上传企业数据</div>
+
+            <div class="upload-area" id="uploadArea">
+                <div class="upload-icon">📂</div>
+                <div class="upload-text">拖拽或点击上传 CSV / Excel 文件</div>
+                <div class="upload-hint">系统将根据数据自动生成本体知识图谱</div>
+                <input type="file" id="fileInput" style="display: none" accept=".csv,.xlsx,.xls">
+            </div>
+
+            <div class="file-info" id="fileInfo">
+                <div class="file-name" id="fileName"></div>
+                <div class="file-meta" id="fileMeta"></div>
+            </div>
+
+            <!-- Analysis Panel -->
+            <div class="analysis-panel" id="analysisPanel">
+                <div class="analysis-section">
+                    <div class="analysis-label">🔍 识别实体类 (Classes)</div>
+                    <div class="entity-list" id="entityClasses"></div>
+                </div>
+                <div class="analysis-section">
+                    <div class="analysis-label">📋 识别属性 (Attributes)</div>
+                    <div class="entity-list" id="entityAttributes"></div>
+                </div>
+                <div class="analysis-section">
+                    <div class="analysis-label">🔗 识别关系 (Relations)</div>
+                    <div class="entity-list" id="entityRelations"></div>
+                </div>
+                <div class="analysis-section">
+                    <div class="analysis-label">⚡ 业务规则 (Rules)</div>
+                    <div class="entity-list" id="entityRules"></div>
+                </div>
+            </div>
+
+            <button class="generate-btn" id="generateBtn" onclick="generateOAGSystem()">
+                🚀 生成 OAG 智能决策系统
+            </button>
+
+            <!-- Auto Generated Agents -->
+            <div class="agents-panel" id="agentsPanel">
+                <h4>🤖 自动生成智能体群</h4>
+                <div id="agentsList"></div>
+            </div>
+        </div>
+
+        <!-- Center Panel: Knowledge Graph -->
+        <div class="center-panel">
+            <div id="ontologyGraph"></div>
+
+            <div class="graph-overlay">
+                <h4>📊 本体知识图谱统计</h4>
+                <div class="stat-row"><span>实体类:</span><span class="stat-value" id="statClasses">0</span></div>
+                <div class="stat-row"><span>实例:</span><span class="stat-value" id="statInstances">0</span></div>
+                <div class="stat-row"><span>关系:</span><span class="stat-value" id="statRelations">0</span></div>
+                <div class="stat-row"><span>属性:</span><span class="stat-value" id="statAttributes">0</span></div>
+                <div class="stat-row"><span>规则:</span><span class="stat-value" id="statRules">0</span></div>
+                <div class="stat-row"><span>智能体:</span><span class="stat-value" id="statAgents">0</span></div>
+            </div>
+
+            <div class="rules-panel" id="rulesPanel">
+                <h4>⚡ 业务逻辑规则库</h4>
+                <div id="rulesList"></div>
+            </div>
+
+            <div class="legend-panel">
+                <div class="legend-title">图例说明</div>
+                <div class="legend-item"><div class="legend-dot" style="background:#00f5d4"></div><span>实体类 (Class)</span></div>
+                <div class="legend-item"><div class="legend-dot" style="background:#f15bb5"></div><span>实例 (Instance)</span></div>
+                <div class="legend-item"><div class="legend-dot" style="background:#9b5de5"></div><span>对象关系</span></div>
+                <div class="legend-item"><div class="legend-dot" style="background:#ff6b6b"></div><span>🔴 发现问题</span></div>
+                <div class="legend-item"><div class="legend-dot" style="background:#ffd93d"></div><span>🟡 分析问题</span></div>
+                <div class="legend-item"><div class="legend-dot" style="background:#00f5d4"></div><span>🔵 解决问题</span></div>
+                <div class="legend-item"><div class="legend-dot" style="background:#51cf66"></div><span>🟢 验证反馈</span></div>
+            </div>
+
+            <div class="graph-controls">
+                <button class="graph-btn" onclick="zoomIn()">➕</button>
+                <button class="graph-btn" onclick="zoomOut()">➖</button>
+                <button class="graph-btn" onclick="fitGraph()">⟲</button>
+            </div>
+        </div>
+
+        <!-- Right Panel: Scenarios -->
+        <div class="right-panel">
+            <div class="panel-title">🎬 智能场景模拟 (基于OAG)</div>
+
+            <div id="scenarioList">
+                <div class="scenario-card disabled" data-scenario="supply">
+                    <div class="scenario-header">
+                        <span class="scenario-icon">📦</span>
+                        <span class="scenario-title">供应链风险应对</span>
+                    </div>
+                    <div class="scenario-desc">供应商中断 → 库存调整 → 替代方案</div>
+                    <div class="scenario-agents">
+                        <span class="scenario-agent-tag">库存智能体</span>
+                        <span class="scenario-agent-tag">供应链智能体</span>
+                    </div>
+                </div>
+
+                <div class="scenario-card disabled" data-scenario="quality">
+                    <div class="scenario-header">
+                        <span class="scenario-icon">🔍</span>
+                        <span class="scenario-title">质量异常处理</span>
+                    </div>
+                    <div class="scenario-desc">异常检测 → 根因分析 → 召回处理</div>
+                    <div class="scenario-agents">
+                        <span class="scenario-agent-tag">质量智能体</span>
+                        <span class="scenario-agent-tag">生产智能体</span>
+                    </div>
+                </div>
+
+                <div class="scenario-card disabled" data-scenario="market">
+                    <div class="scenario-header">
+                        <span class="scenario-icon">📈</span>
+                        <span class="scenario-title">营销智能优化</span>
+                    </div>
+                    <div class="scenario-desc">线索下降 → 活动触发 → 转化提升</div>
+                    <div class="scenario-agents">
+                        <span class="scenario-agent-tag">营销智能体</span>
+                        <span class="scenario-agent-tag">客服智能体</span>
+                    </div>
+                </div>
+
+                <div class="scenario-card disabled" data-scenario="device">
+                    <div class="scenario-header">
+                        <span class="scenario-icon">🔧</span>
+                        <span class="scenario-title">设备预测维护</span>
+                    </div>
+                    <div class="scenario-desc">异常检测 → 故障预测 → 维修调度</div>
+                    <div class="scenario-agents">
+                        <span class="scenario-agent-tag">维修智能体</span>
+                        <span class="scenario-agent-tag">调度智能体</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Execution Panel -->
+            <div class="execution-container" id="executionContainer">
+                <div class="execution-title">🔄 智能体群协同执行流程</div>
+
+                <div class="exec-agent-info" id="execAgentInfo">
+                    <div class="exec-agent-avatar" id="execAvatar">🤖</div>
+                    <div class="exec-agent-details">
+                        <h4 id="execAgentName">等待执行...</h4>
+                        <span id="execAgentDesc">基于OAG本体推理决策</span>
+                    </div>
+                </div>
+
+                <div id="processSteps"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="loadingOverlay">
+        <div class="loading-spinner"></div>
+        <div style="margin-top: 16px; color: var(--accent-cyan);">正在处理...</div>
+    </div>
+
+    <div id="toast"></div>
+
+    <script>
+        // ============================================
+        // OAG-Graphiti: Complete Enterprise System
+        // ============================================
+
+        let network = null;
+        let nodes = null;
+        let edges = null;
+        let uploadedData = null;
+        let generatedOntology = null;
+        let generatedAgents = [];
+        let isExecuting = false;
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            setupUpload();
+            loadDemoData();
+        });
+
+        // Setup File Upload
+        function setupUpload() {
+            const uploadArea = document.getElementById('uploadArea');
+            const fileInput = document.getElementById('fileInput');
+
+            uploadArea.addEventListener('click', () => fileInput.click());
+
+            uploadArea.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                uploadArea.classList.add('dragover');
+            });
+
+            uploadArea.addEventListener('dragleave', () => {
+                uploadArea.classList.remove('dragover');
+            });
+
+            uploadArea.addEventListener('drop', (e) => {
+                e.preventDefault();
+                uploadArea.classList.remove('dragover');
+                if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+            });
+
+            fileInput.addEventListener('change', (e) => {
+                if (e.target.files.length) handleFile(e.target.files[0]);
+            });
+        }
+
+        // Load Demo Data
+        function loadDemoData() {
+            // Simulate loaded data
+            uploadedData = [
+                { '产品名称': 'iPhone 15', '产品类别': '电子产品', '库存数量': '50', '安全库存': '100', '供应商': '富士康', '仓库位置': '北京' },
+                { '产品名称': 'MacBook Pro', '产品类别': '电子产品', '库存数量': '80', '安全库存': '50', '供应商': '广达', '仓库位置': '上海' },
+                { '产品名称': 'AirPods', '产品类别': '配件', '库存数量': '200', '安全库存': '150', '供应商': '歌尔', '仓库位置': '深圳' },
+                { '产品名称': 'iPad Pro', '产品类别': '电子产品', '库存数量': '30', '安全库存': '60', '供应商': '比亚迪', '仓库位置': '北京' },
+                { '产品名称': 'Apple Watch', '产品类别': '穿戴设备', '库存数量': '120', '安全库存': '80', '供应商': '立讯', '仓库位置': '上海' }
+            ];
+
+            document.getElementById('fileName').textContent = '演示数据：供应链数据.csv';
+            document.getElementById('fileMeta').textContent = '5 行 × 6 列';
+            document.getElementById('fileInfo').classList.add('active');
+
+            analyzeData(uploadedData);
+        }
+
+        // Handle File
+        function handleFile(file) {
+            showLoading(`正在解析 ${file.name}...`);
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const content = e.target.result;
+                const extension = file.name.split('.').pop().toLowerCase();
+
+                if (extension === 'csv') {
+                    uploadedData = parseCSV(content);
+                } else if (extension === 'xlsx' || extension === 'xls') {
+                    const workbook = XLSX.read(content, { type: 'binary' });
+                    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const csv = XLSX.utils.sheet_to_csv(firstSheet);
+                    uploadedData = parseCSV(csv);
+                }
+
+                document.getElementById('fileName').textContent = file.name;
+                document.getElementById('fileMeta').textContent = `${uploadedData.length} 行 × ${Object.keys(uploadedData[0] || {}).length} 列`;
+                document.getElementById('fileInfo').classList.add('active');
+
+                analyzeData(uploadedData);
+                hideLoading();
+                showToast('文件解析成功！请查看分析结果', 'success');
+            };
+
+            if (file.name.endsWith('.csv')) reader.readAsText(file);
+            else reader.readAsBinaryString(file);
+        }
+
+        // Parse CSV
+        function parseCSV(csvText) {
+            const lines = csvText.trim().split('\n');
+            const headers = lines[0].split(',').map(h => h.trim());
+            const data = [];
+
+            for (let i = 1; i < lines.length; i++) {
+                const values = lines[i].split(',');
+                const row = {};
+                headers.forEach((h, idx) => row[h] = values[idx]?.trim() || '');
+                data.push(row);
+            }
+            return data;
+        }
+
+        // Analyze Data
+        function analyzeData(data) {
+            if (!data.length) return;
+
+            const headers = Object.keys(data[0]);
+
+            // Extract entities
+            const entities = extractEntities(headers, data);
+            const attributes = headers.map(h => ({ name: h, type: inferType(data, h) }));
+            const relations = inferRelations(headers, data);
+            const rules = generateRules(entities, attributes, data);
+
+            // Display analysis
+            displayAnalysis(entities, attributes, relations, rules);
+
+            // Store for generation
+            window.extractedData = { entities, attributes, relations, rules, data };
+
+            // Show generate button
+            document.getElementById('generateBtn').classList.add('active');
+        }
+
+        // Extract Entities
+        function extractEntities(headers, data) {
+            const entities = [];
+
+            headers.forEach(header => {
+                const lower = header.toLowerCase();
+                if (lower.includes('名称') || lower.includes('name') || lower.includes('产品') || lower.includes('供应商')) {
+                    const uniqueValues = [...new Set(data.map(d => d[header]).filter(v => v))];
+                    entities.push({
+                        name: header.replace(/_?(名称|name)$/i, ''),
+                        label: header,
+                        instances: uniqueValues.slice(0, 8),
+                        count: uniqueValues.length
+                    });
+                }
+            });
+
+            if (entities.length === 0 && headers.length > 0) {
+                const uniqueValues = [...new Set(data.map(d => d[headers[0]]).filter(v => v))];
+                entities.push({
+                    name: headers[0],
+                    label: headers[0],
+                    instances: uniqueValues.slice(0, 8),
+                    count: uniqueValues.length
+                });
+            }
+
+            return entities;
+        }
+
+        // Infer Type
+        function inferType(data, column) {
+            const values = data.map(d => d[column]).filter(v => v);
+            const sample = values[0] || '';
+
+            if (!isNaN(parseFloat(sample)) && !isNaN(sample)) {
+                return values.some(v => v.includes('.')) ? '浮点数' : '整数';
+            }
+            if (sample.match(/^\d{4}-\d{2}-\d{2}/)) return '日期';
+            return '文本';
+        }
+
+        // Infer Relations
+        function inferRelations(headers, data) {
+            const relations = [];
+
+            headers.forEach(header => {
+                const lower = header.toLowerCase();
+                if (lower.includes('供应商') || lower.includes('仓库') || lower.includes('类别')) {
+                    relations.push({
+                        name: `has${header}`,
+                        source: '主实体',
+                        target: header,
+                        chinese: `有${header}`
+                    });
+                }
+            });
+
+            return relations;
+        }
+
+        // Generate Rules
+        function generateRules(entities, attributes, data) {
+            const rules = [];
+
+            attributes.forEach(attr => {
+                if (attr.type === '整数' || attr.type === '浮点数') {
+                    const values = data.map(d => parseFloat(d[attr.name])).filter(v => !isNaN(v));
+                    if (values.length > 0) {
+                        const avg = values.reduce((a, b) => a + b, 0) / values.length;
+                        const threshold = Math.round(avg * 0.7);
+
+                        if (attr.name.includes('库存') || attr.name.includes('数量')) {
+                            rules.push({
+                                name: `${attr.name}预警规则`,
+                                logic: `IF ${attr.name} < ${threshold} THEN 触发补货预警`,
+                                condition: `${attr.name} < ${threshold}`,
+                                action: '触发补货预警'
+                            });
+                        }
+                    }
+                }
+            });
+
+            rules.push({
+                name: '供应商可靠性规则',
+                logic: 'IF 供应商.交货延迟 > 3天 THEN 降低可靠性评级',
+                condition: '交货延迟 > 3天',
+                action: '降低可靠性评级'
+            });
+
+            rules.push({
+                name: '库存安全规则',
+                logic: 'IF 库存数量 < 安全库存 THEN 启动紧急采购',
+                condition: '库存数量 < 安全库存',
+                action: '启动紧急采购'
+            });
+
+            return rules;
+        }
+
+        // Display Analysis
+        function displayAnalysis(entities, attributes, relations, rules) {
+            document.getElementById('analysisPanel').classList.add('active');
+
+            document.getElementById('entityClasses').innerHTML = entities.map(e =>
+                `<span class="entity-tag class">${e.label} (${e.count})</span>`
+            ).join('');
+
+            document.getElementById('entityAttributes').innerHTML = attributes.map(a =>
+                `<span class="entity-tag attribute">${a.name}: ${a.type}</span>`
+            ).join('');
+
+            document.getElementById('entityRelations').innerHTML = relations.map(r =>
+                `<span class="entity-tag relation">${r.chinese || r.name}</span>`
+            ).join('');
+
+            document.getElementById('entityRules').innerHTML = rules.map(r =>
+                `<span class="entity-tag rule">${r.name}</span>`
+            ).join('');
+        }
+
+        // Generate OAG System
+        function generateOAGSystem() {
+            showLoading('正在生成 OAG 智能决策系统...');
+
+            setTimeout(() => {
+                const data = window.extractedData;
+                generatedOntology = buildOntology(data);
+                generatedAgents = generateAgents(data);
+
+                renderGraph(generatedOntology);
+                updateStats(generatedOntology, generatedAgents);
+                displayAgents(generatedAgents);
+                displayRules(data.rules);
+                enableScenarios();
+
+                hideLoading();
+                showToast('OAG 系统生成成功！点击右侧场景开始演示', 'success');
+            }, 1500);
+        }
+
+        // Build Ontology
+        function buildOntology(data) {
+            const ontology = {
+                classes: [],
+                individuals: [],
+                relations: [],
+                rules: data.rules
+            };
+
+            // Create classes
+            data.entities.forEach((entity, idx) => {
+                ontology.classes.push({
+                    id: `class_${idx}`,
+                    label: `${entity.label}\n(${entity.name})`,
+                    name: entity.label,
+                    color: '#00f5d4'
+                });
+            });
+
+            // Create individuals
+            data.data.forEach((row, idx) => {
+                const mainEntity = data.entities[0];
+                const instanceName = row[mainEntity.label] || `实例${idx}`;
+
+                const individual = {
+                    id: `ind_${idx}`,
+                    label: instanceName,
+                    class: 'class_0',
+                    color: '#f15bb5',
+                    properties: {}
+                };
+
+                data.attributes.forEach(attr => {
+                    if (row[attr.name]) {
+                        individual.properties[attr.name] = row[attr.name];
+                    }
+                });
+
+                ontology.individuals.push(individual);
+            });
+
+            // Create relations
+            data.relations.forEach((rel, idx) => {
+                ontology.relations.push({
+                    from: 'class_0',
+                    to: `class_${(idx + 1) % ontology.classes.length || 0}`,
+                    label: rel.chinese || rel.name,
+                    color: '#9b5de5'
+                });
+            });
+
+            // Instance relations
+            data.data.forEach((row, idx) => {
+                if (idx < data.data.length - 1) {
+                    ontology.relations.push({
+                        from: `ind_${idx}`,
+                        to: `ind_${idx + 1}`,
+                        label: '关联',
+                        color: '#339af0'
+                    });
+                }
+            });
+
+            return ontology;
+        }
+
+        // Generate Agents
+        function generateAgents(data) {
+            const agents = [];
+            const headers = data.attributes.map(a => a.name.toLowerCase());
+
+            // Detect domain and create agents
+            if (headers.some(h => h.includes('库存') || h.includes('供应') || h.includes('仓库'))) {
+                agents.push({
+                    id: 'inventory',
+                    name: '库存智能体',
+                    icon: '📦',
+                    color: '#00f5d4',
+                    desc: '监控库存水平，预测补货需求，优化仓储布局',
+                    capabilities: ['库存监控', '补货预测', '仓储优化', '滞销预警'],
+                    rules: data.rules.filter(r => r.name.includes('库存'))
+                });
+
+                agents.push({
+                    id: 'supply',
+                    name: '供应链智能体',
+                    icon: '🚚',
+                    color: '#339af0',
+                    desc: '管理供应商关系，优化采购策略，监控物流状态',
+                    capabilities: ['供应商管理', '采购优化', '物流跟踪', '风险预警'],
+                    rules: data.rules.filter(r => r.name.includes('供应'))
+                });
+            }
+
+            if (headers.some(h => h.includes('质量') || h.includes('检测'))) {
+                agents.push({
+                    id: 'quality',
+                    name: '质量智能体',
+                    icon: '✅',
+                    color: '#51cf66',
+                    desc: '监控产品质量，检测异常，追溯问题根因',
+                    capabilities: ['质量检测', '异常识别', '根因分析', '追溯管理'],
+                    rules: []
+                });
+            }
+
+            if (headers.some(h => h.includes('销售') || h.includes('客户') || h.includes('营销'))) {
+                agents.push({
+                    id: 'marketing',
+                    name: '营销智能体',
+                    icon: '📈',
+                    color: '#ffd93d',
+                    desc: '分析市场趋势，优化营销策略，提升转化率',
+                    capabilities: ['市场分析', '策略优化', '转化提升', '客户洞察'],
+                    rules: []
+                });
+
+                agents.push({
+                    id: 'service',
+                    name: '客服智能体',
+                    icon: '💬',
+                    color: '#9b5de5',
+                    desc: '智能客服应答，处理客户投诉，提升满意度',
+                    capabilities: ['智能应答', '投诉处理', '满意度分析', '服务优化'],
+                    rules: []
+                });
+            }
+
+            if (headers.some(h => h.includes('设备') || h.includes('维修'))) {
+                agents.push({
+                    id: 'maintenance',
+                    name: '维修智能体',
+                    icon: '🔧',
+                    color: '#ff6b6b',
+                    desc: '预测设备故障，安排预防维护，管理备件库存',
+                    capabilities: ['故障预测', '维护调度', '备件管理', '健康评估'],
+                    rules: []
+                });
+            }
+
+            // Add generic agents if needed
+            if (agents.length < 2) {
+                agents.push({
+                    id: 'analysis',
+                    name: '分析智能体',
+                    icon: '📊',
+                    color: '#9b5de5',
+                    desc: '数据分析、模式识别、趋势预测',
+                    capabilities: ['数据分析', '模式识别', '趋势预测', '决策支持'],
+                    rules: data.rules.slice(0, 2)
+                });
+
+                agents.push({
+                    id: 'decision',
+                    name: '决策智能体',
+                    icon: '🎯',
+                    color: '#ff6b6b',
+                    desc: '基于本体推理执行智能决策',
+                    capabilities: ['规则引擎', '决策执行', '效果评估', '策略优化'],
+                    rules: data.rules.slice(2)
+                });
+            }
+
+            return agents;
+        }
+
+        // Render Graph
+        function renderGraph(ontology) {
+            const container = document.getElementById('ontologyGraph');
+
+            const nodeArray = [];
+            const edgeArray = [];
+
+            // Classes
+            ontology.classes.forEach(cls => {
+                nodeArray.push({
+                    id: cls.id,
+                    label: cls.label,
+                    shape: 'box',
+                    color: { background: cls.color, border: cls.color },
+                    font: { color: '#0a0a0f', size: 12, bold: true },
+                    size: 35,
+                    margin: 10,
+                    shadow: { enabled: true, size: 10 }
+                });
+            });
+
+            // Individuals
+            ontology.individuals.forEach(ind => {
+                const propsHtml = Object.entries(ind.properties).map(([k, v]) => `${k}: ${v}`).join('<br>');
+
+                nodeArray.push({
+                    id: ind.id,
+                    label: ind.label,
+                    shape: 'dot',
+                    color: { background: ind.color, border: ind.color },
+                    font: { color: '#fff', size: 11 },
+                    size: 25,
+                    title: `<b>实例:</b> ${ind.label}<br><b>属性:</b><br>${propsHtml}`
+                });
+
+                edgeArray.push({
+                    from: ind.class,
+                    to: ind.id,
+                    label: '类型',
+                    color: { color: 'rgba(255,255,255,0.3)' },
+                    dashes: true,
+                    arrows: 'to'
+                });
+            });
+
+            // Relations
+            ontology.relations.forEach(rel => {
+                edgeArray.push({
+                    from: rel.from,
+                    to: rel.to,
+                    label: rel.label,
+                    color: { color: rel.color },
+                    arrows: 'to',
+                    font: { color: '#fff', size: 10, background: '#1a1a25' }
+                });
+            });
+
+            nodes = new vis.DataSet(nodeArray);
+            edges = new vis.DataSet(edgeArray);
+
+            if (network) network.destroy();
+            network = new vis.Network(container, { nodes, edges }, {
+                physics: {
+                    forceAtlas2Based: {
+                        gravitationalConstant: -80,
+                        centralGravity: 0.005,
+                        springLength: 200,
+                        springConstant: 0.06
+                    },
+                    solver: 'forceAtlas2Based',
+                    stabilization: { iterations: 1000 }
+                },
+                interaction: { hover: true, tooltipDelay: 100 }
+            });
+
+            network.once('stabilizationIterationsDone', () => {
+                network.fit({ animation: { duration: 1000 } });
+            });
+        }
+
+        // Update Stats
+        function updateStats(ontology, agents) {
+            document.getElementById('statClasses').textContent = ontology.classes.length;
+            document.getElementById('statInstances').textContent = ontology.individuals.length;
+            document.getElementById('statRelations').textContent = ontology.relations.length;
+            document.getElementById('statAttributes').textContent = Object.keys(ontology.individuals[0]?.properties || {}).length;
+            document.getElementById('statRules').textContent = ontology.rules.length;
+            document.getElementById('statAgents').textContent = agents.length;
+        }
+
+        // Display Agents
+        function displayAgents(agents) {
+            const panel = document.getElementById('agentsPanel');
+            const list = document.getElementById('agentsList');
+
+            list.innerHTML = agents.map(agent => `
+                <div class="agent-card" style="border-left-color: ${agent.color}">
+                    <div class="agent-header">
+                        <span class="agent-icon">${agent.icon}</span>
+                        <span class="agent-name">${agent.name}</span>
+                    </div>
+                    <div class="agent-desc">${agent.desc}</div>
+                    <div class="agent-rules">
+                        ${agent.capabilities.map(c => `<span class="agent-rule">${c}</span>`).join('')}
+                    </div>
+                </div>
+            `).join('');
+
+            panel.classList.add('active');
+        }
+
+        // Display Rules
+        function displayRules(rules) {
+            const container = document.getElementById('rulesList');
+            container.innerHTML = rules.map(rule => `
+                <div class="rule-item">
+                    <div class="rule-name">${rule.name}</div>
+                    <div class="rule-logic">IF ${rule.condition} THEN ${rule.action}</div>
+                </div>
+            `).join('');
+        }
+
+        // Enable Scenarios
+        function enableScenarios() {
+            document.querySelectorAll('.scenario-card').forEach(card => {
+                card.classList.remove('disabled');
+                card.onclick = function() {
+                    const scenario = this.dataset.scenario;
+                    triggerScenario(scenario);
+                };
+            });
+        }
+
+        // Trigger Scenario
+        function triggerScenario(scenarioType) {
+            if (isExecuting) return;
+            isExecuting = true;
+
+            // Get scenario data
+            const scenarios = {
+                supply: {
+                    name: '供应链风险应对',
+                    icon: '📦',
+                    agents: generatedAgents.filter(a => a.id === 'inventory' || a.id === 'supply'),
+                    steps: [
+                        {
+                            phase: 'discover',
+                            agent: generatedAgents.find(a => a.id === 'inventory') || generatedAgents[0],
+                            title: '发现库存异常',
+                            content: '检测到iPhone 15库存降至50件，低于安全库存100件，预计2小时内售罄。',
+                            actions: ['实时监控库存', '计算售罄时间', '触发缺货预警'],
+                            reasoning: 'IF 库存.当前 < 安全库存 THEN 风险等级 = HIGH',
+                            entities: ['iPhone 15', '库存', '安全库存']
+                        },
+                        {
+                            phase: 'analyze',
+                            agent: generatedAgents.find(a => a.id === 'supply') || generatedAgents[0],
+                            title: '分析供应能力',
+                            content: '查询供应商本体：富士康产能充足，交货周期3天；比亚迪可替代生产。评估调拨可行性。',
+                            actions: ['查询供应商产能', '评估替代方案', '计算补货周期'],
+                            reasoning: 'SELECT ?supplier WHERE {?supplier 产能 > 需求 AND ?supplier 交货周期 < 3天}',
+                            entities: ['富士康', '比亚迪', '供应商']
+                        },
+                        {
+                            phase: 'solve',
+                            agent: generatedAgents.find(a => a.id === 'supply') || generatedAgents[0],
+                            title: '执行补货方案',
+                            content: '1) 向富士康紧急下单500件（加急生产）；2) 从北京仓调拨上海仓库存200件；3) 暂停iPhone 15促销活动。',
+                            actions: ['紧急采购下单', '跨仓库存调拨', '调整促销策略'],
+                            reasoning: 'IF 风险等级 = HIGH THEN 紧急采购 AND 跨仓调拨 AND 暂停促销',
+                            entities: ['订单', '仓库', '促销']
+                        },
+                        {
+                            phase: 'verify',
+                            agent: generatedAgents.find(a => a.id === 'inventory') || generatedAgents[0],
+                            title: '验证补货效果',
+                            content: '富士康订单已确认，预计3天内到货。跨仓调拨已完成，库存恢复至安全水平。客户通知已发送。',
+                            actions: ['确认订单状态', '更新库存数据', '发送客户通知'],
+                            reasoning: 'ASSERT 补货成功 IF 库存 > 安全库存 AND 订单.状态 = 已确认',
+                            entities: ['库存', '订单', '客户']
+                        }
+                    ]
+                },
+                quality: {
+                    name: '质量异常处理',
+                    icon: '🔍',
+                    agents: generatedAgents.slice(0, 2),
+                    steps: [
+                        {
+                            phase: 'discover',
+                            agent: generatedAgents[0],
+                            title: '检测质量异常',
+                            content: '质量检测发现产品尺寸偏差率8%，超过标准3%，追溯至生产批次P20240105。',
+                            actions: ['在线质量检测', 'SPC趋势分析', '标记异常批次'],
+                            reasoning: 'IF 不良率 > 控制上限 THEN 停线检查 AND 标记批次'
+                        },
+                        {
+                            phase: 'analyze',
+                            agent: generatedAgents[0],
+                            title: '根因分析定位',
+                            content: '分析生产数据：模具定位销磨损0.2mm，导致定位偏差。影响批次：P20240105-P20240110。',
+                            actions: ['检查模具状态', '分析生产参数', '确定影响范围']
+                        },
+                        {
+                            phase: 'solve',
+                            agent: generatedAgents[1] || generatedAgents[0],
+                            title: '执行纠正措施',
+                            content: '1) 更换磨损模具；2) 通知客户隔离受影响产品；3) 安排返工或补货；4) 加强后续全检。',
+                            actions: ['更换模具', '客户通知', '返工安排']
+                        },
+                        {
+                            phase: 'verify',
+                            agent: generatedAgents[0],
+                            title: '验证改善效果',
+                            content: '模具更换后，不良率降至1.5%。返工产品检验合格。客户满意度未受影响。',
+                            actions: ['验证产品质量', '客户满意度调查', '更新控制限']
+                        }
+                    ]
+                },
+                market: {
+                    name: '营销智能优化',
+                    icon: '📈',
+                    agents: generatedAgents.slice(0, 2),
+                    steps: [
+                        {
+                            phase: 'discover',
+                            agent: generatedAgents[0],
+                            title: '发现销售异常',
+                            content: 'Q2销售线索较Q1下降30%，转化率从15%降至8%，主要流失在演示环节。',
+                            actions: ['分析销售漏斗', '识别转化瓶颈', '计算业绩缺口']
+                        },
+                        {
+                            phase: 'analyze',
+                            agent: generatedAgents[0],
+                            title: '分析根因',
+                            content: '竞争对手推出类似产品，演示材料过时，试用申请流程复杂导致流失。',
+                            actions: ['竞品分析', '内容评估', '流程分析']
+                        },
+                        {
+                            phase: 'solve',
+                            agent: generatedAgents[1] || generatedAgents[0],
+                            title: '优化营销策略',
+                            content: '启动"产品体验周"活动，简化试用流程，制作新演示视频，定向投放获取新线索。',
+                            actions: ['启动营销活动', '优化转化漏斗', '定向广告投放']
+                        },
+                        {
+                            phase: 'verify',
+                            agent: generatedAgents[0],
+                            title: '验证效果',
+                            content: '第一周生成350个新线索，转化率回升至12%。试用申请完成率从40%提升至75%。',
+                            actions: ['监控线索质量', '跟踪转化率', 'A/B测试']
+                        }
+                    ]
+                },
+                device: {
+                    name: '设备预测维护',
+                    icon: '🔧',
+                    agents: generatedAgents.slice(0, 2),
+                    steps: [
+                        {
+                            phase: 'discover',
+                            agent: generatedAgents[0],
+                            title: '检测异常信号',
+                            content: '冲压机01振动值12mm/s，超过阈值10mm/s，温度升至85°C，运行时间5000小时。',
+                            actions: ['监测传感器数据', '对比历史基线', '评估异常等级']
+                        },
+                        {
+                            phase: 'analyze',
+                            agent: generatedAgents[0],
+                            title: '故障预测分析',
+                            content: '振动频谱显示轴承磨损特征，预测72小时内可能故障，停机损失约20万元。',
+                            actions: ['频谱分析', '寿命预测', '成本评估']
+                        },
+                        {
+                            phase: 'solve',
+                            agent: generatedAgents[1] || generatedAgents[0],
+                            title: '安排预防维护',
+                            content: '紧急订购轴承组件（24小时达），预约周末维护窗口，通知技师准备工具。',
+                            actions: ['订购备件', '安排维护', '分配技师']
+                        },
+                        {
+                            phase: 'verify',
+                            agent: generatedAgents[0],
+                            title: '验证维护效果',
+                            content: '轴承更换完成，振动值降至6mm/s正常范围。维护记录已更新，下次维护周期调整为4个月。',
+                            actions: ['验证设备参数', '更新维护计划', '优化预测模型']
+                        }
+                    ]
+                }
+            };
+
+            const scenario = scenarios[scenarioType];
+            if (!scenario) {
+                isExecuting = false;
+                return;
+            }
+
+            // Highlight card
+            document.querySelectorAll('.scenario-card').forEach(c => c.classList.remove('active'));
+            document.querySelector(`[data-scenario="${scenarioType}"]`).classList.add('active');
+
+            // Show execution
+            const container = document.getElementById('executionContainer');
+            container.classList.add('active');
+
+            // Setup first agent
+            const firstStep = scenario.steps[0];
+            updateExecAgent(firstStep.agent);
+
+            // Build steps
+            const stepsContainer = document.getElementById('processSteps');
+            stepsContainer.innerHTML = '';
+
+            scenario.steps.forEach((step, idx) => {
+                const stepDiv = document.createElement('div');
+                stepDiv.className = `process-step ${step.phase}`;
+                stepDiv.id = `step-${idx}`;
+                stepDiv.innerHTML = `
+                    <div class="step-header">
+                        <div class="step-badge">${idx + 1}</div>
+                        <div class="step-title">${step.title}</div>
+                        <div class="step-status pending" id="status-${idx}">待执行</div>
+                    </div>
+                    <div class="step-content">${step.content}</div>
+                    <div class="step-actions">
+                        ${step.actions.map(a => `<span class="step-action">${a}</span>`).join('')}
+                    </div>
+                    <div class="oag-reasoning">
+                        <label>🧠 OAG本体推理逻辑</label>
+                        <code>${step.reasoning}</code>
+                    </div>
+                    ${step.entities ? `
+                    <div class="affected-entities">
+                        <span class="affected-label">涉及本体实体:</span>
+                        ${step.entities.map(e => `<span class="affected-tag">${e}</span>`).join('')}
+                    </div>
+                    ` : ''}
+                `;
+                stepsContainer.appendChild(stepDiv);
+            });
+
+            // Execute steps
+            let currentStep = 0;
+            const runStep = () => {
+                if (currentStep >= scenario.steps.length) {
+                    isExecuting = false;
+                    showToast('场景执行完成！', 'success');
+                    return;
+                }
+
+                const step = scenario.steps[currentStep];
+                const stepEl = document.getElementById(`step-${currentStep}`);
+                const statusEl = document.getElementById(`status-${currentStep}`);
+
+                // Update agent
+                updateExecAgent(step.agent);
+
+                stepEl.classList.add('active');
+                stepEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                statusEl.textContent = '执行中';
+                statusEl.className = 'step-status running';
+
+                // Highlight graph
+                highlightGraphNodes(step.phase);
+
+                setTimeout(() => {
+                    statusEl.textContent = '已完成';
+                    statusEl.className = 'step-status completed';
+                    stepEl.classList.remove('active');
+                    currentStep++;
+                    setTimeout(runStep, 400);
+                }, 3000);
+            };
+
+            runStep();
+        }
+
+        // Update Execution Agent Display
+        function updateExecAgent(agent) {
+            if (!agent) return;
+            document.getElementById('execAvatar').textContent = agent.icon;
+            document.getElementById('execAvatar').style.background = agent.color + '30';
+            document.getElementById('execAvatar').style.color = agent.color;
+            document.getElementById('execAgentName').textContent = agent.name;
+            document.getElementById('execAgentDesc').textContent = agent.desc || '基于OAG本体推理执行';
+        }
+
+        // Highlight Graph Nodes
+        function highlightGraphNodes(phase) {
+            if (!nodes) return;
+
+            const colors = {
+                discover: '#ff6b6b',
+                analyze: '#ffd93d',
+                solve: '#00f5d4',
+                verify: '#51cf66'
+            };
+            const color = colors[phase];
+
+            const allNodes = nodes.get();
+            const randomNodes = allNodes.sort(() => 0.5 - Math.random()).slice(0, 4);
+
+            randomNodes.forEach((node, idx) => {
+                setTimeout(() => {
+                    nodes.update({
+                        id: node.id,
+                        color: { background: color, border: color },
+                        size: node.shape === 'box' ? 45 : 35
+                    });
+
+                    if (idx === 0 && network) {
+                        network.focus(node.id, { scale: 1.2, animation: { duration: 800 } });
+                    }
+
+                    setTimeout(() => {
+                        const originalColor = node.shape === 'box' ? '#00f5d4' : '#f15bb5';
+                        nodes.update({
+                            id: node.id,
+                            color: { background: originalColor, border: originalColor },
+                            size: node.shape === 'box' ? 35 : 25
+                        });
+                    }, 2500);
+                }, idx * 150);
+            });
+        }
+
+        // Toggle Rules Panel
+        function toggleRules() {
+            document.getElementById('rulesPanel').classList.toggle('active');
+        }
+
+        // Utility Functions
+        function zoomIn() { if (network) network.moveTo({ scale: network.getScale() * 1.2 }); }
+        function zoomOut() { if (network) network.moveTo({ scale: network.getScale() * 0.8 }); }
+        function fitGraph() { if (network) network.fit({ animation: { duration: 1000 } }); }
+
+        function exportOntology() {
+            if (!generatedOntology) {
+                showToast('请先生成 OAG 系统', 'error');
+                return;
+            }
+
+            const exportData = {
+                ontology: generatedOntology,
+                agents: generatedAgents,
+                exportedAt: new Date().toISOString()
+            };
+
+            const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `oag_ontology_${Date.now()}.json`;
+            link.click();
+
+            showToast('OAG 系统已导出', 'success');
+        }
+
+        function showLoading(text) {
+            document.querySelector('#loadingOverlay div:last-child').textContent = text;
+            document.getElementById('loadingOverlay').style.display = 'flex';
+        }
+
+        function hideLoading() {
+            document.getElementById('loadingOverlay').style.display = 'none';
+        }
+
+        function showToast(message, type) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.style.borderColor = type === 'error' ? '#ff6b6b' : '#00f5d4';
+            toast.style.display = 'block';
+            setTimeout(() => toast.style.display = 'none', 3000);
+        }
+    </script>
+</body>
+</html>
